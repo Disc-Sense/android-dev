@@ -1,1 +1,11 @@
-lorem ipsum I'm screwed
+# etc.
+
+# etc.
+
+# etc.
+
+# etc.
+
+# 11/30/2026 Bluetooth Research
+
+
