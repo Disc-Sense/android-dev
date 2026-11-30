@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
+
 import 'bluetooth.dart';
 
 class VideoPage extends StatefulWidget {
@@ -12,11 +15,14 @@ class VideoPage extends StatefulWidget {
 
 class _VideoPageState extends State<VideoPage> {
   bool _isRecording = false;
+  bool _isChangingRecording = false;
   bool _isInitializing = true;
   String? _errorMessage;
   CameraController? _controller;
   List<CameraDescription> _cameras = [];
   int _cameraIndex = 0;
+  final Stopwatch _recordingClock = Stopwatch();
+  Timer? _recordingTimer;
 
   @override
   void initState() {
@@ -26,6 +32,7 @@ class _VideoPageState extends State<VideoPage> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
     _controller?.dispose();
     super.dispose();
   }
@@ -95,28 +102,76 @@ class _VideoPageState extends State<VideoPage> {
 
   Future<void> _toggleRecording() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
+    if (controller == null ||
+        !controller.value.isInitialized ||
+        _isChangingRecording) {
+      return;
+    }
+
+    final wasRecording = _isRecording;
+    setState(() => _isChangingRecording = true);
 
     try {
-      if (_isRecording) {
+      if (wasRecording) {
         await controller.stopVideoRecording();
-        if(BluetoothPeripheral.isConnected()) {
-          BluetoothPeripheral.sendData("stop");
-        }
+        if (!mounted) return;
+        _recordingTimer?.cancel();
+        _recordingTimer = null;
+        _recordingClock
+          ..stop()
+          ..reset();
       } else {
         await controller.startVideoRecording();
-        if(BluetoothPeripheral.isConnected()) {
-          BluetoothPeripheral.sendData("start");
-        }
+        if (!mounted) return;
+        _recordingClock
+          ..reset()
+          ..start();
+        _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() {});
+        });
       }
       if (!mounted) return;
-      setState(() => _isRecording = !_isRecording);
+      setState(() {
+        _isRecording = !wasRecording;
+        _errorMessage = null;
+      });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _errorMessage = 'Could not change recording: $error';
-      });
+      _showRecordingError('Could not change recording: $error');
+    } finally {
+      if (mounted) setState(() => _isChangingRecording = false);
     }
+
+    try {
+      if (BluetoothPeripheral.isConnected()) {
+        await BluetoothPeripheral.sendData(wasRecording ? 'stop' : 'start');
+      }
+    } catch (error) {
+      if (!mounted) return;
+      _showRecordingError(
+        'Recording changed, but Bluetooth notification failed: $error',
+      );
+    }
+  }
+
+  void _showRecordingError(String message) {
+    setState(() => _errorMessage = message);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _formatRecordingDuration() {
+    final elapsed = _recordingClock.elapsed;
+    final hours = elapsed.inHours;
+    final minutes = elapsed.inMinutes.remainder(60);
+    final seconds = elapsed.inSeconds.remainder(60);
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:'
+          '${minutes.toString().padLeft(2, '0')}:'
+          '${seconds.toString().padLeft(2, '0')}';
+    }
+    return '${elapsed.inMinutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
   }
 
   Widget _buildCameraPreview() {
@@ -156,7 +211,11 @@ class _VideoPageState extends State<VideoPage> {
         title: const Text('Record video'),
         actions: [
           IconButton(
-            onPressed: _cameras.length > 1 && !_isInitializing
+            onPressed:
+                _cameras.length > 1 &&
+                    !_isInitializing &&
+                    !_isRecording &&
+                    !_isChangingRecording
                 ? _switchCamera
                 : null,
             icon: const Icon(Icons.flip_camera_ios_outlined),
@@ -198,7 +257,9 @@ class _VideoPageState extends State<VideoPage> {
                             vertical: 6,
                           ),
                           child: Text(
-                            _isRecording ? 'REC  00:00' : 'READY',
+                            _isRecording
+                                ? 'REC  ${_formatRecordingDuration()}'
+                                : 'READY',
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -214,7 +275,9 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(height: 16),
             FilledButton.icon(
               onPressed:
-                  _controller?.value.isInitialized == true && !_isInitializing
+                  _controller?.value.isInitialized == true &&
+                      !_isInitializing &&
+                      !_isChangingRecording
                   ? _toggleRecording
                   : null,
               style: FilledButton.styleFrom(

@@ -53,7 +53,15 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 12),
               OutlinedButton.icon(
-                onPressed: () {_connected = BluetoothPeripheral.connectBluetooth();},
+                onPressed: () {
+                  _connected = BluetoothPeripheral.connectBluetooth();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text("Error: Missing Notification Support Characteristics"),
+                      duration: Duration(seconds: 2),  
+                    ),
+                  );
+                },
                 icon: const Icon(Icons.bluetooth),
                 label: Text(
                   _connected ? 'Bluetooth Device Connected' : 'Connect Bluetooth Device',

@@ -7,20 +7,21 @@ class BluetoothPeripheral {
   static dynamic _services;
   static dynamic _service;
   static dynamic _ch;
-  static dynamic _device; 
+  static dynamic _device;
+  static String status = '';
 
   BluetoothPeripheral();
 
   // Report Connection Status
   static bool isConnected() {
-    return _device.isConnected();
+    return _device != null && _device.isConnected;
   }
 
   // Setup Bluetooth communication with the Raspberry Pi
   static Future<bool> connectBluetooth() async {
     // Verify Bluetooth is enabled
     if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
-      print("Error: Bluetooth Not Enabled");
+      status = 'Error: Bluetooth Not Enabled';
       return false;
     }
 
@@ -33,20 +34,22 @@ class BluetoothPeripheral {
 
     if (statuses[Permission.bluetoothScan] != PermissionStatus.granted ||
         statuses[Permission.bluetoothConnect] != PermissionStatus.granted) {
-      print("Error: Permissions Not Granted");
+      status = 'Error: Permissions Not Granted';
       return false;
     }
 
     // Scan for device
-    await FlutterBluePlus.startScan (
+    await FlutterBluePlus.startScan(
       withServices: [_serviceUUID],
       timeout: const Duration(seconds: 5),
     );
 
-    final results = await FlutterBluePlus.scanResults.firstWhere((r) => r.isNotEmpty);
+    final results = await FlutterBluePlus.scanResults.firstWhere(
+      (r) => r.isNotEmpty,
+    );
     await FlutterBluePlus.stopScan();
     if (results.isEmpty) {
-      print("Error: No Matching Devices Found");
+      status = 'Error: No Matching Devices Found';
       return false;
     }
 
@@ -57,31 +60,33 @@ class BluetoothPeripheral {
 
     try {
       // call firstWhere inside try-catch to gracefully handle errors
-      _service = _services.firstWhere((s) => s.uuid == _serviceUUID,
-      orElse: () => throw Exception("Error: Service Not Found"),
+      _service = _services.firstWhere(
+        (s) => s.uuid == _serviceUUID,
+        orElse: () => throw Exception("Error: Service Not Found"),
       );
 
-      _ch = _service.characteristics.firstWhere((c) => c.uuid == _characteristicUUID,
-      orElse: () => throw Exception("Error: Characteristic Not Found"),
+      _ch = _service.characteristics.firstWhere(
+        (c) => c.uuid == _characteristicUUID,
+        orElse: () => throw Exception("Error: Characteristic Not Found"),
       );
 
       // Check if device is connected or not and return it's state (bool)
+      (_device.isConnected()) ? status = 'Bluetooth Connected' : status = 'Error: Bluetooth Failed to Connect';
       return _device.isConnected();
-
     } catch (err) {
-      print(err);
+      status = err.toString();
     }
     return false;
   }
 
   // Send data to Pi
   static Future<void> sendData(dynamic data) async {
-    if (_ch.properties.write == true && _ch.properties.withoutResponse == false) {
+    if (_ch.properties.write == true &&
+        _ch.properties.withoutResponse == false) {
       await _ch.write(data, withoutResponse: false);
     } else {
-      print("Error: Characteristics Missing for Acknowledged Writes");
+      print('Error: Characteristics Missing for Acknowledged Writes');
     }
-    
   }
 
   // Get raw byte data from Bluetooth Peripheral and verify it before returning it
@@ -111,7 +116,6 @@ class BluetoothPeripheral {
 
       // Enable Notifications
       await _ch.setNotifyValue(true);
-    
     } else {
       print("Error: Missing Notification Support Characteristics");
     }
