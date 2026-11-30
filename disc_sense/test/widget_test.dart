@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:disc_sense/main.dart';
 import 'package:disc_sense/stats_page.dart';
+import 'package:disc_sense/video_page.dart';
 
 void main() {
   testWidgets('navigates between the app pages', (WidgetTester tester) async {
@@ -25,7 +26,55 @@ void main() {
     await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
     expect(find.text('Record video'), findsOneWidget);
-    expect(find.text('Start recording'), findsOneWidget);
+    expect(find.byTooltip('Start Recording'), findsOneWidget);
+  });
+
+  testWidgets(
+    'shows recording controls and navigation on the right in landscape',
+    (WidgetTester tester) async {
+      await tester.binding.setSurfaceSize(const Size(900, 400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(const DiscSenseApp());
+      await tester.pump();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+
+      await tester.tap(find.text('Record'));
+      await tester.pump();
+
+      expect(find.byIcon(Icons.fiber_manual_record), findsOneWidget);
+      expect(find.text('Start Recording'), findsNothing);
+      final recordButton = tester.getRect(find.byTooltip('Start Recording'));
+      final navigationRail = tester.getRect(find.byType(NavigationRail));
+      expect(recordButton.width, closeTo(65, 1));
+      expect(recordButton.height, greaterThan(recordButton.width));
+      expect(navigationRail.left - recordButton.right, lessThan(30));
+      expect(recordButton.center.dx, greaterThan(450));
+      expect(navigationRail.center.dx, greaterThan(recordButton.center.dx));
+    },
+  );
+
+  testWidgets('shows a horizontal recording button in portrait', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(size: const Size(400, 900)),
+            child: const VideoPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Start Recording'), findsOneWidget);
+    final recordButton = tester.getRect(find.byTooltip('Start Recording'));
+    expect(recordButton.width, greaterThan(recordButton.height));
+    expect(recordButton.height, closeTo(65, 1));
   });
 
   testWidgets('adds players and saves a game', (WidgetTester tester) async {

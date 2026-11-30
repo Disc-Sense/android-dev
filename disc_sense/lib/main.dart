@@ -53,6 +53,8 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     final pages = <Widget>[
       HomePage(
         onOpenStats: () => setState(() => _selectedIndex = 1),
@@ -68,30 +70,65 @@ class _AppShellState extends State<AppShell> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
+      body: Row(
+        children: [
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: pages),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.sports_outlined),
-            selectedIcon: Icon(Icons.sports),
-            label: 'Stats',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.videocam_outlined),
-            selectedIcon: Icon(Icons.videocam),
-            label: 'Record',
-          ),
+          if (isLandscape)
+            SafeArea(
+              child: NavigationRail(
+                selectedIndex: _selectedIndex,
+                labelType: NavigationRailLabelType.all,
+                onDestinationSelected: (index) {
+                  setState(() => _selectedIndex = index);
+                },
+                destinations: const [
+                  NavigationRailDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: Text('Home'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.sports_outlined),
+                    selectedIcon: Icon(Icons.sports),
+                    label: Text('Stats'),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.videocam_outlined),
+                    selectedIcon: Icon(Icons.videocam),
+                    label: Text('Record'),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
+      bottomNavigationBar: isLandscape
+          ? null
+          : NavigationBar(
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: (index) {
+                setState(() => _selectedIndex = index);
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.sports_outlined),
+                  selectedIcon: Icon(Icons.sports),
+                  label: 'Stats',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.videocam_outlined),
+                  selectedIcon: Icon(Icons.videocam),
+                  label: 'Record',
+                ),
+              ],
+            ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 
 import 'bluetooth.dart';
@@ -174,6 +175,115 @@ class _VideoPageState extends State<VideoPage> {
         '${seconds.toString().padLeft(2, '0')}';
   }
 
+  Widget _buildCameraCard() {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: const Color(0xFF18201E),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox.expand(child: _buildCameraPreview()),
+          ),
+          Positioned(
+            top: 16,
+            left: 16,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _isRecording
+                    ? Colors.red
+                    : Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: Text(
+                  _isRecording ? 'REC  ${_formatRecordingDuration()}' : 'READY',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecordingButton(
+    ColorScheme colorScheme, {
+    required bool isLandscape,
+  }) {
+    final label = _isRecording ? 'Stop Recording' : 'Start Recording';
+    final onPressed =
+        _controller?.value.isInitialized == true &&
+            !_isInitializing &&
+            !_isChangingRecording
+        ? _toggleRecording
+        : null;
+    final backgroundColor = _isRecording
+        ? colorScheme.error
+        : colorScheme.primary;
+    final icon = Icon(
+      _isRecording ? Icons.stop : Icons.fiber_manual_record,
+      semanticLabel: label,
+    );
+
+    if (isLandscape) {
+      return FractionallySizedBox(
+        heightFactor: 0.9,
+        child: SizedBox(
+          width: 65,
+          child: Tooltip(
+            message: label,
+            child: FilledButton(
+              onPressed: onPressed,
+              style: FilledButton.styleFrom(
+                backgroundColor: backgroundColor,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(65, 65),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(32),
+                ),
+              ),
+              child: icon,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return FractionallySizedBox(
+      widthFactor: 0.9,
+      child: SizedBox(
+        height: 65,
+        child: Tooltip(
+          message: label,
+          child: FilledButton.icon(
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(
+              backgroundColor: backgroundColor,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(65),
+            ),
+            icon: icon,
+            label: Text(label),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCameraPreview() {
     if (_isInitializing) {
       return const ColoredBox(
@@ -199,12 +309,47 @@ class _VideoPageState extends State<VideoPage> {
       );
     }
 
-    return CameraPreview(controller);
+    return ValueListenableBuilder<CameraValue>(
+      valueListenable: controller,
+      builder: (context, value, child) {
+        if (!value.isInitialized) {
+          return const ColoredBox(
+            color: Color(0xFF18201E),
+            child: Center(
+              child: CircularProgressIndicator(color: Colors.white),
+            ),
+          );
+        }
+
+        final orientation = value.isRecordingVideo
+            ? value.recordingOrientation!
+            : value.previewPauseOrientation ??
+                  value.lockedCaptureOrientation ??
+                  value.deviceOrientation;
+        final isLandscape =
+            orientation == DeviceOrientation.landscapeLeft ||
+            orientation == DeviceOrientation.landscapeRight;
+        final aspectRatio = isLandscape
+            ? value.aspectRatio
+            : 1 / value.aspectRatio;
+
+        return FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: aspectRatio,
+            height: 1,
+            child: CameraPreview(controller),
+          ),
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return Scaffold(
       appBar: AppBar(
@@ -225,72 +370,30 @@ class _VideoPageState extends State<VideoPage> {
       ),
       body: Padding(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF18201E),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: SizedBox.expand(child: _buildCameraPreview()),
-                    ),
-                    Positioned(
-                      top: 16,
-                      left: 16,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: _isRecording
-                              ? Colors.red
-                              : Colors.black.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            _isRecording
-                                ? 'REC  ${_formatRecordingDuration()}'
-                                : 'READY',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
+        child: isLandscape
+            ? Row(
+                children: [
+                  Expanded(child: _buildCameraCard()),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: 65,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _buildRecordingButton(
+                        colorScheme,
+                        isLandscape: true,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              )
+            : Column(
+                children: [
+                  Expanded(child: _buildCameraCard()),
+                  const SizedBox(height: 16),
+                  _buildRecordingButton(colorScheme, isLandscape: false),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed:
-                  _controller?.value.isInitialized == true &&
-                      !_isInitializing &&
-                      !_isChangingRecording
-                  ? _toggleRecording
-                  : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: _isRecording
-                    ? colorScheme.error
-                    : colorScheme.primary,
-                minimumSize: const Size.fromHeight(52),
-              ),
-              icon: Icon(_isRecording ? Icons.stop : Icons.fiber_manual_record),
-              label: Text(_isRecording ? 'Stop recording' : 'Start recording'),
-            ),
-          ],
-        ),
       ),
     );
   }
