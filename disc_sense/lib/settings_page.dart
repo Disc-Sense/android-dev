@@ -56,8 +56,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 onPressed: () {
                   _connected = BluetoothPeripheral.connectBluetooth();
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text("Error: Missing Notification Support Characteristics"),
+                    SnackBar(
+                      content: Text(BluetoothPeripheral.status),
                       duration: Duration(seconds: 2),  
                     ),
                   );
