@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'bluetooth.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -10,7 +11,54 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final _playerController = TextEditingController();
-  dynamic _connected = false;
+  bool _connected = false;
+  bool _isConnecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _connected = BluetoothPeripheral.isConnected();
+  }
+
+  Future<void> _toggleBluetooth() async {
+    if (_isConnecting) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _isConnecting = true);
+    try {
+      late final bool connected;
+      if (_connected) {
+        await BluetoothPeripheral.endConnection();
+        connected = false;
+      } else {
+        connected = await BluetoothPeripheral.connectBluetooth();
+      }
+      if (!mounted) return;
+
+      setState(() => _connected = connected);
+
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              connected ? 'Bluetooth Connected' : BluetoothPeripheral.status,
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() => _connected = BluetoothPeripheral.isConnected());
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
+          SnackBar(content: Text('Bluetooth operation failed: $error')),
+        );
+    } finally {
+      if (mounted) setState(() => _isConnecting = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -52,27 +100,25 @@ class _SettingsPageState extends State<SettingsPage> {
                 ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () {
-                  _connected = BluetoothPeripheral.connectBluetooth();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(BluetoothPeripheral.status),
-                      duration: Duration(seconds: 2),  
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.bluetooth),
-                label: Text(
-                  _connected ? 'Bluetooth Device Connected' : 'Connect Bluetooth Device',
-                ),
-              ),
+          OutlinedButton.icon(
+            onPressed: _isConnecting ? null : _toggleBluetooth,
+            icon: Icon(
+              _connected ? Icons.bluetooth_connected : Icons.bluetooth,
+            ),
+            label: Text(
+              _isConnecting
+                  ? 'Connecting...'
+                  : _connected
+                  ? 'Disconnect Bluetooth Device'
+                  : 'Connect Bluetooth Device',
+            ),
+          ),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Settings Saved')),
-              );
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('Settings Saved')));
             },
             icon: const Icon(Icons.save_outlined),
             label: const Text('Save Settings'),
@@ -82,5 +128,3 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 }
-
-

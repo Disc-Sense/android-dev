@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -17,13 +18,22 @@ class BluetoothPeripheral {
 
   // Report Connection Status
   static bool isConnected() {
-    return _device != null && _device.isConnected;
+    return _device != null && _ch != null && _device.isConnected;
   }
 
   // Setup Bluetooth communication with the Raspberry Pi
   static Future<bool> connectBluetooth() async {
+    if (isConnected()) {
+      status = 'Bluetooth Connected';
+      return true;
+    }
+
     // Verify Bluetooth is enabled
-    if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
+    final state = await FlutterBluePlus.adapterState
+        .where((s) => s != BluetoothAdapterState.unknown)
+        .first;
+
+    if (state != BluetoothAdapterState.on) {
       status = 'Error: Bluetooth Not Enabled';
       return false;
     }
@@ -41,6 +51,14 @@ class BluetoothPeripheral {
       return false;
     }
 
+    if (_device != null && _device.isConnected) {
+      await _device.disconnect();
+    }
+    _device = null;
+    _services = null;
+    _service = null;
+    _ch = null;
+
     // Scan for device
     await FlutterBluePlus.startScan(
       withServices: [_serviceUUID],
@@ -50,18 +68,17 @@ class BluetoothPeripheral {
     dynamic results;
     try {
       results = await FlutterBluePlus.scanResults
-        .firstWhere((r) => r.isNotEmpty,)
-        .timeout(Duration(seconds: 5));
+          .firstWhere((r) => r.isNotEmpty)
+          .timeout(Duration(seconds: 5));
       await FlutterBluePlus.stopScan();
 
       if (results.isEmpty) {
         status = 'Error: No Matching Devices Found';
         return false;
       }
-
-    } on TimeoutException{
-        status = 'Error: No Matching Devices Found';
-        return false;
+    } on TimeoutException {
+      status = 'Error: No Matching Devices Found';
+      return false;
     }
 
     try {
@@ -77,28 +94,41 @@ class BluetoothPeripheral {
       );
 
       _ch = _service.characteristics.firstWhere(
-        (c) => c.uuid == _txcharacteristicUUID,
+        (c) => c.uuid == _rxcharacteristicUUID,
         orElse: () => throw Exception("Error: Characteristic Not Found"),
       );
 
       // Check if device is connected or not and return it's state (bool)
-      (_device.isConnected) ? status = 'Bluetooth Connected' : status = 'Error: Bluetooth Failed to Connect';
+      (_device.isConnected)
+          ? status = 'Bluetooth Connected'
+          : status = 'Error: Bluetooth Failed to Connect';
       return _device.isConnected;
-
     } on FlutterBluePlusException {
       status = 'Error: Connection Failed';
-      if (_device.isConnected) {await _device.disconnect();}
+      if (_device.isConnected) {
+        await _device.disconnect();
+      }
+      _device = null;
+      _services = null;
+      _service = null;
+      _ch = null;
     } catch (err) {
       status = err.toString();
-      if (_device.isConnected) {await _device.disconnect();}
+      if (_device.isConnected) {
+        await _device.disconnect();
+      }
+      _device = null;
+      _services = null;
+      _service = null;
+      _ch = null;
     }
     return false;
   }
 
   // Send data to Pi
-  static Future<void> sendData(dynamic data) async {
+  static Future<void> sendData(String data) async {
     if (_ch.properties.write == true) {
-      await _ch.write(data, withoutResponse: false);
+      await _ch.write(utf8.encode(data), withoutResponse: false);
     } else {
       print('Error: Characteristics Missing for Writes');
     }
@@ -110,6 +140,7 @@ class BluetoothPeripheral {
   // Note: BLE includes 24-bit CRC which automatically handles corruption
   // Note: Tentative incomming data format should be three bytes (state, time byte1, time byte2)
   // This depends on the timestamp that is sent by the pi, which hasn't been implemented yet
+
   static Future<dynamic> receiveData() async {
     dynamic state = -1;
     dynamic time = -1;
@@ -142,9 +173,14 @@ class BluetoothPeripheral {
   }
 
   static Future<void> endConnection() async {
-    if (_device != null && _device.isConnected) {
-      await _ch.setNotifyValue(false);
-      await _device.disconnect();
+    final device = _device;
+    if (device != null && device.isConnected) {
+      await device.disconnect();
     }
+    _device = null;
+    _services = null;
+    _service = null;
+    _ch = null;
+    status = 'Bluetooth Disconnected';
   }
 }
